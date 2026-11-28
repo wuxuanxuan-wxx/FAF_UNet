@@ -1,67 +1,65 @@
 # FAF_UNet
 
-FAF_UNet is a medical image segmentation project based on the nnU-Net v2 framework. It integrates the FAF_UNet architecture with FCVC, V-CEG, and ASAC modules and retains the nnU-Net workflows for dataset validation, experiment planning, preprocessing, training, inference, evaluation, postprocessing, and model sharing.
+Preliminary architecture preview for FAF_UNet, based on nnU-Net v2.
 
-See [UPSTREAM.md](UPSTREAM.md) for the framework source and version, and [the original nnU-Net README](documentation/nnUNet_UPSTREAM_README.md) for upstream documentation.
+## Release scope
 
-## Project structure
+This release exposes the main network topology, encoder and decoder construction,
+skip-feature connections, deep-supervision output handling, ordinary convolution
+wrappers, and a custom nnU-Net trainer adapter.
+
+The internal implementations of FCVC, V-CEG, and ASAC are not included.
+Their constructors explicitly raise NotImplementedError. The repository cannot
+train FAF_UNet, run FAF_UNet inference, or reproduce the manuscript results in its
+current form. It allows inspection of the overall topology and framework integration,
+but not the mathematical implementations of the proposed core modules.
+Experiment-specific splits, configurations and checkpoints are also not included.
+
+## Files
 
 ```text
-FAF_UNet/
-|-- nnunetv2/                         # nnU-Net framework package
-|   |-- network_architecture/FAF_UNet.py
-|   |-- training/nnUNetTrainer/nnUNetTrainerFAF_UNet.py
-|   |-- experiment_planning/
-|   |-- preprocessing/
-|   |-- inference/
-|   |-- evaluation/
-|   `-- ...
-|-- FAFUNetFrame/
-|   |-- nnUNet_raw/                   # Raw dataset placeholders
-|   |-- nnUNet_preprocessed/          # Preprocessed dataset placeholders
-|   `-- nnUNet_results/               # Training result placeholders
-|-- dynamic_network_architectures_main/ # Local architecture source
-|-- documentation/                    # Upstream nnU-Net documentation
-|-- pyproject.toml
-|-- requirements.txt
-|-- setup.py
-`-- LICENSE
+faf_unet/
+  network.py                 Main network entry point
+  encoder.py                 Multiscale FCVC encoder
+  decoder.py                 Decoder and segmentation outputs
+  conv_blocks.py             Ordinary convolution wrapper
+  encoder_blocks.py          FCVC encoder blocks
+  decoder_blocks.py          ASAC decoder blocks
+  modules.py                 Explicit interfaces for the omitted core modules
+trainers/
+  nnUNetTrainerFAF_UNet.py    nnU-Net network-construction adapter
+docs/
+  ARCHITECTURE.md             Network data flow and module placement
+  RELEASE_SCOPE.md            Included and omitted implementation details
+tools/
+  inspect_dataset.py          Basic NIfTI filename and label-pair inspection
+FAFUNetFrame/
+  nnUNet_raw/                Empty dataset placeholders
+  nnUNet_preprocessed/       Empty preprocessing placeholders
+  nnUNet_results/            Empty result placeholders
+pyproject.toml               Package and dependency configuration
+requirements.txt            Editable installation entry
+CODE_AVAILABILITY.md         Availability statement for this partial release
 ```
 
-## Dataset directories
+## Installation and trainer discovery
 
-Each of the three data directories under `FAFUNetFrame/` contains the following six dataset folders. Each dataset folder contains only a `.gitkeep` placeholder. No images, labels, model weights, training results, or dataset metadata are included.
+Python 3.10 or later is required. Install a suitable PyTorch build for the target
+hardware, then run `python -m pip install -e .` from the repository root.
+The reference dependency is nnunetv2==2.8.1; it is not a verified experiment lockfile.
 
-| Dataset | Original MSD task | nnU-Net v2 directory |
-| --- | --- | --- |
-| BrainTumour | Task01_BrainTumour | Dataset001_BrainTumour |
-| Liver | Task03_Liver | Dataset003_Liver |
-| Hippocampus | Task04_Hippocampus | Dataset004_Hippocampus |
-| Pancreas | Task07_Pancreas | Dataset007_Pancreas |
-| Colon | Task10_Colon | Dataset010_Colon |
-| KiTS19 | Not part of MSD | Dataset040_KiTS |
-
-All three data directories use the nnU-Net v2 naming convention `DatasetXXX_Name`, with three-digit dataset IDs. The five MSD datasets retain their original task IDs. KiTS19 uses ID 040, following the original nnU-Net KiTS conversion script.
-
-Original MSD downloads use `TaskXX_Name` directories and must be converted to the nnU-Net v2 format before use in `nnUNet_raw`.
-
-Naming references: [nnU-Net dataset format](https://github.com/MIC-DKFZ/nnUNet/blob/master/documentation/dataset_format.md), [MSD task list](https://medicaldecathlon.com/dataaws/), and [the original nnU-Net KiTS conversion script](https://github.com/MIC-DKFZ/nnUNet/blob/nnunetv1/nnunet/dataset_conversion/Task040_KiTS.py).
-
-## Installation
-
-Python 3.10 or later is required. Install a PyTorch build appropriate for your CUDA version and driver, then install this project in a separate virtual environment:
+The adapter is kept outside the installed nnunetv2 package. To make it discoverable
+by the reference framework, set the following variable from the repository root:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e .
+$env:nnUNet_extTrainer = Join-Path (Get-Location).Path 'trainers'
 ```
 
-The distribution name is `FAF_UNet`. The internal Python package remains `nnunetv2` for compatibility with upstream commands and checkpoints. Use a separate environment to avoid conflicts with other nnU-Net installations.
+Linux/macOS: `export nnUNet_extTrainer="$PWD/trainers"`.
+Trainer discovery does not supply the omitted core modules; network construction
+will stop with NotImplementedError.
 
 ## Data paths
-
-Run the following commands from the project root in PowerShell:
 
 ```powershell
 $env:nnUNet_raw = Join-Path (Get-Location).Path 'FAFUNetFrame/nnUNet_raw'
@@ -69,71 +67,21 @@ $env:nnUNet_preprocessed = Join-Path (Get-Location).Path 'FAFUNetFrame/nnUNet_pr
 $env:nnUNet_results = Join-Path (Get-Location).Path 'FAFUNetFrame/nnUNet_results'
 ```
 
-For Linux or macOS, run these commands from the project root:
+Each root contains Dataset001_BrainTumour, Dataset003_Liver,
+Dataset004_Hippocampus, Dataset007_Pancreas, Dataset010_Colon and Dataset040_KiTS.
+These folders contain only .gitkeep files. No dataset metadata or image data are supplied.
+
+After preparing real data, inspect basic NIfTI naming and label pairing with:
 
 ```bash
-export nnUNet_raw="$PWD/FAFUNetFrame/nnUNet_raw"
-export nnUNet_preprocessed="$PWD/FAFUNetFrame/nnUNet_preprocessed"
-export nnUNet_results="$PWD/FAFUNetFrame/nnUNet_results"
+python tools/inspect_dataset.py FAFUNetFrame/nnUNet_raw/Dataset003_Liver
 ```
 
-These environment variables apply to the current shell session. Set them again in each new terminal session.
+This utility is independent of the network. Empty placeholders return a nonzero
+exit status. It does not validate image geometry, channel completeness or label semantics.
 
-## Dataset format
+## Attribution
 
-The following structure illustrates a prepared dataset; no example data are included:
-
-```text
-FAFUNetFrame/nnUNet_raw/Dataset001_BrainTumour/
-|-- imagesTr/       # For example, case001_0000.nii.gz
-|-- labelsTr/       # For example, case001.nii.gz
-|-- imagesTs/       # Optional test images
-`-- dataset.json    # Channels, labels, training case count, and file extension
-```
-
-See [the dataset format documentation](documentation/dataset_format.md) for the complete requirements.
-
-## Usage
-
-Prepare a real dataset and configure the data paths before running these commands. The examples use dataset ID 1:
-
-```powershell
-# Create default PlainConv plans using the nnUNetPlans identifier.
-nnUNetv2_plan_and_preprocess -d 1 -pl ExperimentPlanner --verify_dataset_integrity
-
-# Train FAF_UNet in the 3D full-resolution configuration, fold 0.
-# Replace 3d_fullres with 2d for the 2D configuration.
-nnUNetv2_train 1 3d_fullres 0 -tr nnUNetTrainerFAF_UNet
-
-# Train the original nnU-Net baseline in a separate trainer output directory.
-nnUNetv2_train 1 3d_fullres 0 -tr nnUNetTrainer
-
-# Run FAF_UNet inference after replacing the input and output paths.
-nnUNetv2_predict -i PATH_TO_IMAGES -o PATH_TO_OUTPUT -d 1 -c 3d_fullres -f 0 -tr nnUNetTrainerFAF_UNet
-```
-
-FAF_UNet results for this example are written to:
-
-```text
-FAFUNetFrame/nnUNet_results/Dataset001_BrainTumour/nnUNetTrainerFAF_UNet__nnUNetPlans__3d_fullres/fold_0/
-```
-
-Run folds 0 through 4 separately for five-fold cross-validation. The commands above run fold 0 only.
-
-## Architecture integration
-
-- Network class: `nnunetv2.network_architecture.FAF_UNet.FAF_UNet`.
-- V-CEG uses the valid Python identifier `V_CEG`.
-- The custom trainer uses the `plans_manager` and `configuration_manager` interface. Training and inference construct the network through the same entry point.
-- Use PlainConv plans generated by the default `ExperimentPlanner`. ResidualEncoder and ResEnc plans are not directly supported.
-- The network retains FCVC `pooling_r=4`, V-CEG `reduction=16`, and the original ASAC computation. Each stage requires at least 16 channels, encoder feature edges of at least 4 for FCVC pooling, and at least two decoder convolutions per stage. The trainer checks these conditions. Thin 3D datasets may require patch or stage adjustments.
-- Default planning estimates memory using the upstream PlainConv architecture. FAF_UNet may use more memory, requiring a smaller batch size on the target device.
-- Renamed module attributes change some `state_dict` keys. Existing checkpoints require corresponding key conversion before loading.
-
-## Validation status
-
-Runtime forward propagation, training, and inference have not yet been validated. Validate the network in the target training environment before starting an experiment.
-
-## License and attribution
-
-The upstream nnU-Net source retains its Apache-2.0 license and author notices. Follow the upstream citation requirements when using the framework in publications. See [LICENSE](LICENSE) and [UPSTREAM.md](UPSTREAM.md) for details.
+The architecture preview and trainer adapter are derived from the local FAF_UNet
+project. See UPSTREAM.md and LICENSE for the underlying nnU-Net framework provenance.
+This partial release has not been validated through end-to-end training or inference.
